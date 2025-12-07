@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QPOD Floor Layout System</title>
+ 
+    <script async src="https://docs.opencv.org/4.5.4/opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="script.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="header-content">
+                <div class="logo"></div> <!-- Use div for the logo -->
+            </div>
+        </div>
+    </header>
+
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <!-- Upload Section -->
+            <section class="sidebar-section">
+                <h3>📁 Upload Floor Plan</h3>
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-placeholder" id="uploadPlaceholder">
+                        <div class="">📄</div>
+                        <p>Drag & Drop PDF File</p>
+                        <p class="file-types">or click to browse</p>
+                        <button class="btn btn-primary" id="browseBtn">Select PDF</button>
+                    </div>
+                    <div class="upload-loading" id="uploadLoading" style="display: none;">
+                        <div class="modern-loader">
+                            <div class="loader-circle"></div>
+                            <div class="loader-circle"></div>
+                            <div class="loader-circle"></div>
+                        </div>
+                        <p>Processing PDF...</p>
+                    </div>
+                    <input type="file" id="pdfInput" accept=".pdf" hidden>
+                </div>
+                <div class="file-info" id="fileInfo"></div>
+                <div class="opencv-status" id="opencvStatus">
+                    <span class="status-dot"></span>
+                    OpenCV.js: Loading...
+                </div>
+            </section>
+
+            <!-- System Selection -->
+            <section class="sidebar-section">
+                <h3>⚙️ QPOD System</h3>
+                <div class="system-options">
+                    <div class="system-option" data-system="raft220">
+                        <div class="system-icon"></div>
+                        <div class="system-info">
+                            <h4>Raft 220mm</h4>
+                            <p>4-pod groups • 1100×1100mm</p>
+                        </div>
+                    </div>
+                    <div class="system-option" data-system="raft300">
+                        <div class="system-icon"></div>
+                        <div class="system-info">
+                            <h4>Raft 300mm</h4>
+                            <p>4-pod groups • 1090×1090mm</p>
+                        </div>
+                    </div>
+                    <div class="system-option" data-system="continuous">
+                        <div class="system-icon"></div>
+                        <div class="system-info">
+                            <h4>Continuous</h4>
+                            <p>550mm pods • Extenders</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Controls -->
+            <section class="sidebar-section">
+                <h3>🎛️ Controls</h3>
+                <div class="controls-grid">
+                    <div class="control-group">
+                        <label>Perimeter Type</label>
+                        <select id="perimeterType">
+                            <option value="300">Standard (300mm)</option>
+                            <option value="336">Quickset (336mm)</option>
+                            <option value="320">R1 Insulated (320mm)</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="thickenings" checked>
+                            <span class="checkmark"></span>
+                            Include Thickenings
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Actions -->
+            <section class="sidebar-section">
+                <h3>🚀 Actions</h3>
+                <div class="action-buttons">
+                    <button class="btn btn-detect" id="detectBoundaryBtn" disabled>
+                        <span class="">🔍</span>
+                        <span class="btn-text">Detect Floor</span>
+                        <div class="btn-loading" style="display: none;">
+                            <div class="pulse-dots">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                            <span>Detecting...</span>
+                        </div>
+                    </button>
+                    <button class="btn btn-generate" id="generateLayoutBtn" disabled>
+                        <span class="">⚡</span>
+                        <span class="btn-text">Generate Pod Layout</span>
+                        <div class="btn-loading" style="display: none;">
+                            <div class="pulse-dots">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                            <span>Generating...</span>
+                        </div>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Progress -->
+            <section class="sidebar-section">
+                <h3>📊 Progress</h3>
+                <div class="progress-steps">
+                    <div class="progress-step" id="stepUpload">
+                        <div class="step-icon">1</div>
+                        <div class="step-content">
+                            <div class="step-title">Upload PDF</div>
+                            <div class="step-status">Waiting...</div>
+                        </div>
+                    </div>
+                    <div class="progress-step" id="stepDetect">
+                        <div class="step-icon">2</div>
+                        <div class="step-content">
+                            <div class="step-title">Detect Floor</div>
+                            <div class="step-status">Pending</div>
+                        </div>
+                    </div>
+                    <div class="progress-step" id="stepLayout">
+                        <div class="step-icon">3</div>
+                        <div class="step-content">
+                            <div class="step-title">Generate Layout</div>
+                            <div class="step-status">Pending</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Results -->
+            <section class="sidebar-section results-preview">
+                <h3>📈 Quick Results</h3>
+                <div class="quick-results">
+                    <div class="result-item">
+                        <span class="result-label">Floor Area</span>
+                        <span class="result-value" id="quickArea">- m²</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">QPODs</span>
+                        <span class="result-value" id="quickPods">-</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Extenders</span>
+                        <span class="result-value" id="quickExtenders">-</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Spacers</span>
+                        <span class="result-value" id="quickSpacers">-</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Ribs</span>
+                        <span class="result-value" id="quickRibs">-</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Status</span>
+                        <span class="result-value" id="quickStatus">Ready</span>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <!-- Main Dashboard -->
+        <main class="dashboard">
+            <!-- Dashboard Header -->
+            <div class="dashboard-header">
+                <div class="view-controls">
+                    <button class="btn-view active" data-view="original">
+                        <span class="">📄</span>
+                        Original
+                    </button>
+                    <button class="btn-view" data-view="floor">
+                        <span class="">🟨</span>
+                        Floor View
+                    </button>
+                    <button class="btn-view" data-view="layout">
+                        <span class="">🔲</span>
+                        QPOD Layout
+                    </button>
+                </div>
+                <div class="dashboard-actions">
+                    <button class="btn btn-export" id="tutorial">
+                        <span class="">📤</span>
+                        How It Works?
+                    </button>
+                    <button class="btn btn-export" id="exportPdfBtn">
+                        <span class="">📤</span>
+                        Export PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="canvas-container">
+                <canvas id="layoutCanvas"></canvas>
+                
+                <!-- Floating Action Buttons -->
+                <div id="manualControlBtn" class="floating-btn add-btn">
+                    <i class="icon"></i> Components
+                </div>
+                
+                <div id="deleteControlBtn" class="floating-btn delete-btn">
+                    <i class="icon"></i> Delete Pods
+                </div>
+
+                <!-- Loading Overlay -->
+                <div class="canvas-loading" id="canvasLoading" style="display: none;">
+                    <div class="modern-loader large">
+                        <div class="loader-circle"></div>
+                        <div class="loader-circle"></div>
+                        <div class="loader-circle"></div>
+                    </div>
+                    <p class="loading-text" id="loadingText">Processing Floor Plan...</p>
+                    <div class="loading-progress">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <span class="progress-text" id="progressText">0%</span>
+                    </div>
+                </div>
+
+                <!-- Welcome Overlay -->
+                <div class="welcome-overlay" id="welcomeOverlay">
+                    <div class="welcome-content">
+                        <div class="">🏠</div>
+                        <h2>Welcome to QPOD Designer</h2>
+                        <p>Upload a floor plan PDF to start designing your foundation layout</p>
+                        <div class="welcome-features">
+                            <div class="feature">
+                                <span class="">🔍</span>
+                                <span>Automatic floor detection</span>
+                            </div>
+                            <div class="feature">
+                                <span class="">🟨</span>
+                                <span>Visual floor area highlighting</span>
+                            </div>
+                            <div class="feature">
+                                <span class="">🔲</span>
+                                <span>Smart QPOD placement</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Legend -->
+            <div class="dashboard-legend">
+                <div class="legend-header">
+                    <div class="legend-title">Legend</div>
+                    <button class="legend-toggle" title="Collapse legend" aria-expanded="true">−</button>
+                </div>
+                <div class="legend-content">
+                    <div class="legend-items">
+                        <div class="legend-item">
+                            <div class="color-box floor-color"></div>
+                            <span>Inner Floor Area</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box boundary-color"></div>
+                            <span>Floor Boundary</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box pod-color"></div>
+                            <span>QPODs</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box extender-color"></div>
+                            <span>Extenders</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box rib-color"></div>
+                            <span>Rib Spacers</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box center-spacer-color"></div>
+                            <span>Center Spacers</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="color-box cap-color"></div>
+                            <span>Caps</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Modal for manual component selection -->
+    <div id="componentModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h3>Add Manual Components</h3>
+            <div class="component-categories">
+                <!-- Raft 220 Components -->
+                <div class="category-section" data-system="raft220">
+                    <h4>Raft 220 Components</h4>
+                    <div class="component-grid">
+                        <div class="component-item" data-type="end_cap" data-color="#FFB6C1">
+                            <div class="color-preview" style="background-color: #FFB6C1"></div>
+                            <span>End Caps (Light Red)</span>
+                        </div>
+                        <div class="component-item" data-type="extender" data-color="#00FF00">
+                            <div class="color-preview" style="background-color: #00FF00"></div>
+                            <span>Extender (Green)</span>
+                        </div>
+                        <div class="component-item" data-type="spacer_100" data-color="#FF0000">
+                            <div class="color-preview" style="background-color: #FF0000"></div>
+                            <span>100mm Spacer (Small Red)</span>
+                        </div>
+                        <div class="component-item" data-type="spacer_302" data-color="#CC0000">
+                            <div class="color-preview" style="background-color: #CC0000"></div>
+                            <span>302mm Spacer (Medium Red)</span>
+                        </div>
+                        <div class="component-item" data-type="spacer_400" data-color="#FFA500">
+                            <div class="color-preview" style="background-color: #FFA500"></div>
+                            <span>400mm Spacer (Orange)</span>
+                        </div>
+                        <div class="component-item" data-type="stirrup_336" data-color="#800080">
+                            <div class="color-preview" style="background-color: #800080"></div>
+                            <span>336mm Stirrup (Purple)</span>
+                        </div>
+                        <div class="component-item" data-type="shower_recess" data-color="#64B4FF">
+                            <div class="color-preview" style="background-color: #64B4FF"></div>
+                            <span>Recessed Shower Area</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Raft 300 Components -->
+                <div class="category-section" data-system="raft300">
+                    <h4>Raft 300 Components</h4>
+                    <div class="component-grid">
+                        <div class="component-item" data-type="end_cap" data-color="#FFD700">
+                            <div class="color-preview" style="background-color: #FFD700"></div>
+                            <span>End Caps (Gold)</span>
+                        </div>
+                        <div class="component-item" data-type="extender" data-color="#00FF00">
+                            <div class="color-preview" style="background-color: #00FF00"></div>
+                            <span>Extender (Green)</span>
+                        </div>
+                        <div class="component-item" data-type="spacer_100" data-color="#FFA500">
+                            <div class="color-preview" style="background-color: #FFA500"></div>
+                            <span>100mm Spacer (Orange)</span>
+                        </div>
+                        <div class="component-item" data-type="stirrup_336" data-color="#800080">
+                            <div class="color-preview" style="background-color: #800080"></div>
+                            <span>336mm Stirrup (Purple)</span>
+                        </div>
+                        <div class="component-item" data-type="shower_recess" data-color="#64B4FF">
+                            <div class="color-preview" style="background-color: #64B4FF"></div>
+                            <span>Recessed Shower Area</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="category-section" data-system="continuous">
+                <h4>Continuous System Components</h4>
+                <div class="component-grid">
+                    <div class="component-item" data-type="shower_recess" data-color="#64B4FF">
+                        <div class="color-preview" style="background-color: #64B4FF"></div>
+                        <span>Recessed Shower Area</span>
+                    </div>
+                </div>
+            </div>
+            <div class="orientation-controls">
+                <label>Orientation:</label>
+                <button id="orientationHorizontal" class="orientation-btn active" data-orientation="horizontal">Horizontal</button>
+                <button id="orientationVertical" class="orientation-btn" data-orientation="vertical">Vertical</button>
+            </div>
+        </div>
+    </div>
+    <!-- Add this before the closing </body> tag -->
+<div id="tutorialModal" class="modal">
+    <div class="modal-content tutorial-modal">
+        <div class="tutorial-header">
+            <div class="tutorial-icon">
+                <i class="ri-graduation-cap-line"></i>
+            </div>
+            <div class="tutorial-title">
+                <h2>QPOD System Tutorial</h2>
+                <p>Learn how to design your foundation layout in minutes</p>
+            </div>
+            <span class="close">&times;</span>
+        </div>
+        
+        <div class="tutorial-progress">
+            <div class="progress-bar">
+                <div class="progress-fill" id="tutorialProgress"></div>
+            </div>
+            <span class="progress-text" id="progressText">Step 1 of 9</span>
+        </div>
+        
+        <div class="tutorial-content">
+            <div class="tutorial-step active" data-step="1">
+                <div class="step-visual">
+                    <div class="visual-placeholder upload-visual">
+                        <i class="ri-file-upload-line"></i>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Upload Floor Plan PDF</h3>
+                    <p>Start by uploading your architectural floor plan in PDF format. The system will automatically process and convert it for analysis.</p>
+                    <ul>
+                        <li>Drag & drop or click to browse</li>
+                        <li>Supports standard PDF floor plans</li>
+                        <li>Automatic conversion to image format</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="2">
+                <div class="step-visual">
+                    <div class="visual-placeholder system-visual">
+                        <div class="system-preview raft220"></div>
+                        <div class="system-preview raft300"></div>
+                        <div class="system-preview continuous"></div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Select QPOD System Type</h3>
+                    <p>Choose the foundation system that matches your project requirements. Each system has unique spacing and configuration.</p>
+                    <ul>
+                        <li><strong>Raft 220mm</strong> - 4-pod groups with 1100×1100mm spacing</li>
+                        <li><strong>Raft 300mm</strong> - 4-pod groups with 1090×1090mm spacing</li>
+                        <li><strong>Continuous</strong> - 550mm pods with extenders</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="3">
+                <div class="step-visual">
+                    <div class="visual-placeholder settings-visual">
+                        <div class="setting-item">
+                            <span>Perimeter Type</span>
+                            <div class="setting-value">Standard (300mm)</div>
+                        </div>
+                        <div class="setting-item">
+                            <span>Include Thickenings</span>
+                            <div class="setting-value checked">✓</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Configure System Settings</h3>
+                    <p>Adjust the parameters to match your structural requirements and local building codes.</p>
+                    <ul>
+                        <li><strong>Perimeter Type</strong> - Standard (300mm), Quickset (336mm), or R1 Insulated (320mm)</li>
+                        <li><strong>Include Thickenings</strong> - Add structural thickenings where required</li>
+                        <li><strong>Shower Recess Areas</strong> - Mark specialized areas (when available)</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="4">
+                <div class="step-visual">
+                    <div class="visual-placeholder detection-visual">
+                        <div class="floor-boundary"></div>
+                        <div class="detection-pulse"></div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Detect Floor Boundary</h3>
+                    <p>Let the system automatically identify the floor area using advanced computer vision algorithms.</p>
+                    <ul>
+                        <li>Click "Detect Floor" to start analysis</li>
+                        <li>System identifies walls and boundaries</li>
+                        <li>Highlights the floor area for QPOD placement</li>
+                        <li>Uses OpenCV.js for precise detection</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="5">
+                <div class="step-visual">
+                    <div class="visual-placeholder layout-visual">
+                        <div class="pod-grid">
+                            <div class="pod"></div><div class="pod"></div><div class="pod"></div>
+                            <div class="pod"></div><div class="pod"></div><div class="pod"></div>
+                            <div class="pod"></div><div class="pod"></div><div class="pod"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Generate Pod Layout</h3>
+                    <p>Automatically create the optimal QPOD foundation layout based on your floor plan and selected system.</p>
+                    <ul>
+                        <li>Click "Generate Pod Layout" to create design</li>
+                        <li>System calculates optimal pod positioning</li>
+                        <li>Automatically adds extenders and spacers</li>
+                        <li>Generates complete foundation layout</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="6">
+                <div class="step-visual">
+                    <div class="visual-placeholder customize-visual">
+                        <div class="view-controls-preview">
+                            <div class="view-btn active">Original</div>
+                            <div class="view-btn">Floor View</div>
+                            <div class="view-btn">QPOD Layout</div>
+                        </div>
+                        <div class="floating-btns-preview">
+                            <div class="floating-btn add">+ Components</div>
+                            <div class="floating-btn delete">🗑 Delete Pods</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>View and Customize Layout</h3>
+                    <p>Review the generated layout and make adjustments using the interactive tools.</p>
+                    <ul>
+                        <li>Switch between <strong>Original</strong>, <strong>Floor View</strong>, and <strong>QPOD Layout</strong> views</li>
+                        <li>Use floating buttons to manually add components</li>
+                        <li>Delete or modify individual pods as needed</li>
+                        <li>Check the legend to understand element colors</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="7">
+                <div class="step-visual">
+                    <div class="visual-placeholder components-visual">
+                        <div class="component-modal-preview">
+                            <div class="modal-header">Add Manual Components</div>
+                            <div class="component-categories-preview">
+                                <div class="category-preview">
+                                    <div class="category-title">Raft 220 Components</div>
+                                    <div class="components-grid">
+                                        <div class="component-preview" style="background-color: #FFB6C1;"></div>
+                                        <div class="component-preview" style="background-color: #00FF00;"></div>
+                                        <div class="component-preview" style="background-color: #FF0000;"></div>
+                                        <div class="component-preview" style="background-color: #64B4FF;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="orientation-preview">
+                                <div class="orientation-btn active">Horizontal</div>
+                                <div class="orientation-btn">Vertical</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Add Components Manually</h3>
+                    <p>Use the Components modal to add specific elements to your layout that weren't automatically placed.</p>
+                    <ul>
+                        <li>Click the "+ Components" floating button</li>
+                        <li>Choose from different component categories</li>
+                        <li>Select orientation (Horizontal/Vertical)</li>
+                        <li>Add end caps, extenders, spacers, and shower recess areas</li>
+                        <li>Each component type has a specific color code</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="8">
+                <div class="step-visual">
+                    <div class="visual-placeholder export-visual">
+                        <i class="ri-file-download-line"></i>
+                        <div class="export-preview">QPOD_Report.pdf</div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Export PDF Report</h3>
+                    <p>Generate a comprehensive PDF report of your QPOD foundation design for documentation and construction.</p>
+                    <ul>
+                        <li>Click the "Export PDF" button in the dashboard</li>
+                        <li>System generates a professional report with all details</li>
+                        <li>Includes floor plan, QPOD layout, and material quantities</li>
+                        <li>Ready for printing and sharing with contractors</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="tutorial-step" data-step="9">
+                <div class="step-visual">
+                    <div class="visual-placeholder results-visual">
+                        <div class="result-item">
+                            <span>Floor Area</span>
+                            <span>84.5 m²</span>
+                        </div>
+                        <div class="result-item">
+                            <span>QPODs</span>
+                            <span>76</span>
+                        </div>
+                        <div class="result-item">
+                            <span>Extenders</span>
+                            <span>24</span>
+                        </div>
+                        <div class="result-item">
+                            <span>Spacers</span>
+                            <span>18</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="step-info">
+                    <h3>Review Results</h3>
+                    <p>Check the Quick Results panel for material quantities and project status.</p>
+                    <ul>
+                        <li><strong>Floor Area</strong> - Total area in square meters</li>
+                        <li><strong>QPODs</strong> - Number of foundation pods required</li>
+                        <li><strong>Extenders</strong> - Additional extension components</li>
+                        <li><strong>Spacers & Ribs</strong> - Structural spacing elements</li>
+                        <li><strong>Status</strong> - Project completion status</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <div class="tutorial-navigation">
+            <button class="btn btn-secondary" id="tutorialSkip">Skip Tutorial</button>
+            <div class="nav-controls">
+                <button class="btn btn-outline" id="tutorialPrev">
+                    <i class="ri-arrow-left-line"></i> Previous
+                </button>
+                <div class="step-indicators">
+                    <span class="step-indicator active" data-step="1"></span>
+                    <span class="step-indicator" data-step="2"></span>
+                    <span class="step-indicator" data-step="3"></span>
+                    <span class="step-indicator" data-step="4"></span>
+                    <span class="step-indicator" data-step="5"></span>
+                    <span class="step-indicator" data-step="6"></span>
+                    <span class="step-indicator" data-step="7"></span>
+                    <span class="step-indicator" data-step="8"></span>
+                    <span class="step-indicator" data-step="9"></span>
+                </div>
+                <button class="btn btn-primary" id="tutorialNext">
+                    Next <i class="ri-arrow-right-line"></i>
+                </button>
+            </div>
+            <button class="btn btn-primary" id="tutorialComplete" style="display: none;">
+                Get Started <i class="ri-rocket-line"></i>
+            </button>
+        </div>
+    </div>
+</div>
+<script>
+    // Tutorial Modal Functionality
+    document.addEventListener('DOMContentLoaded', function() {
+        const tutorialBtn = document.getElementById('tutorial');
+        const tutorialModal = document.getElementById('tutorialModal');
+        const closeBtn = tutorialModal.querySelector('.close');
+        const skipBtn = document.getElementById('tutorialSkip');
+        const prevBtn = document.getElementById('tutorialPrev');
+        const nextBtn = document.getElementById('tutorialNext');
+        const completeBtn = document.getElementById('tutorialComplete');
+        const stepIndicators = document.querySelectorAll('.step-indicator');
+        const progressFill = document.getElementById('tutorialProgress');
+        const progressText = document.getElementById('progressText');
+        
+        let currentStep = 1;
+        const totalSteps = 9;
+        
+        // Open modal when tutorial button is clicked
+        tutorialBtn.addEventListener('click', function() {
+            tutorialModal.style.display = 'block';
+            document.body.style.overflow = 'hidden';
+            resetTutorial();
+        });
+        
+        // Close modal when X is clicked
+        closeBtn.addEventListener('click', closeTutorial);
+        
+        // Close modal when clicking outside
+        window.addEventListener('click', function(event) {
+            if (event.target === tutorialModal) {
+                closeTutorial();
+            }
+        });
+        
+        // Skip tutorial
+        skipBtn.addEventListener('click', closeTutorial);
+        
+        // Navigate to previous step
+        prevBtn.addEventListener('click', function() {
+            if (currentStep > 1) {
+                currentStep--;
+                updateTutorial();
+            }
+        });
+        
+        // Navigate to next step
+        nextBtn.addEventListener('click', function() {
+            if (currentStep < totalSteps) {
+                currentStep++;
+                updateTutorial();
+            }
+        });
+        
+        // Complete tutorial
+        completeBtn.addEventListener('click', closeTutorial);
+        
+        // Click on step indicators
+        stepIndicators.forEach(indicator => {
+            indicator.addEventListener('click', function() {
+                currentStep = parseInt(this.getAttribute('data-step'));
+                updateTutorial();
+            });
+        });
+        
+        // Close tutorial function
+        function closeTutorial() {
+            tutorialModal.style.display = 'none';
+            document.body.style.overflow = 'auto';
+        }
+        
+        // Reset tutorial to first step
+        function resetTutorial() {
+            currentStep = 1;
+            updateTutorial();
+        }
+        
+        // Update tutorial display based on current step
+        function updateTutorial() {
+            // Hide all steps
+            document.querySelectorAll('.tutorial-step').forEach(step => {
+                step.classList.remove('active');
+            });
+            
+            // Show current step
+            document.querySelector(`.tutorial-step[data-step="${currentStep}"]`).classList.add('active');
+            
+            // Update indicators
+            document.querySelectorAll('.step-indicator').forEach(indicator => {
+                indicator.classList.remove('active');
+            });
+            document.querySelector(`.step-indicator[data-step="${currentStep}"]`).classList.add('active');
+            
+            // Update progress bar
+            const progressPercentage = ((currentStep - 1) / (totalSteps - 1)) * 100;
+            progressFill.style.width = `${progressPercentage}%`;
+            
+            // Update progress text
+            progressText.textContent = `Step ${currentStep} of ${totalSteps}`;
+            
+            // Update button states
+            prevBtn.disabled = currentStep === 1;
+            nextBtn.style.display = currentStep === totalSteps ? 'none' : 'flex';
+            completeBtn.style.display = currentStep === totalSteps ? 'flex' : 'none';
+            
+            // Update skip button visibility
+            skipBtn.style.display = currentStep === totalSteps ? 'none' : 'inline-flex';
+        }
+    });
+    </script>
+</body>
+</html>
